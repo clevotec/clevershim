@@ -116,20 +116,20 @@ jobs:
 
           (root / "Clevotec.CleverShim.yaml").write_text(
           f"""# Created with clevershim winget workflow
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
 
           PackageIdentifier: Clevotec.CleverShim
           PackageVersion: {version}
           DefaultLocale: en-US
           ManifestType: version
-          ManifestVersion: 1.10.0
+          ManifestVersion: 1.28.0
           """.replace("          ", ""),
               encoding="utf-8",
           )
 
           (root / "Clevotec.CleverShim.installer.yaml").write_text(
           f"""# Created with clevershim winget workflow
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
           PackageIdentifier: Clevotec.CleverShim
           PackageVersion: {version}
@@ -158,14 +158,14 @@ jobs:
                 Silent: /install
                 SilentWithProgress: /install
           ManifestType: installer
-          ManifestVersion: 1.10.0
+          ManifestVersion: 1.28.0
           """.replace("          ", ""),
               encoding="utf-8",
           )
 
           (root / "Clevotec.CleverShim.locale.en-US.yaml").write_text(
           f"""# Created with clevershim winget workflow
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
           PackageIdentifier: Clevotec.CleverShim
           PackageVersion: {version}
@@ -189,7 +189,7 @@ jobs:
             - portable
           ReleaseNotesUrl: https://github.com/{repo}/releases/tag/{tag}
           ManifestType: defaultLocale
-          ManifestVersion: 1.10.0
+          ManifestVersion: 1.28.0
           """.replace("          ", ""),
               encoding="utf-8",
           )
