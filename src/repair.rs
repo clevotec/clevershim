@@ -29,7 +29,7 @@ pub fn decide(
 ) -> Decision {
     let query_failed = matches!(winget, WingetList::Failed { .. });
     if query_failed {
-        return rewrite_or_unchanged(current_target, current_resolved);
+        return Decision::Unchanged;
     }
     let gone = matches!(winget, WingetList::NotInstalled)
         && !install_location_present
@@ -254,7 +254,7 @@ mod tests {
                 Some(&moved),
                 None
             ),
-            Decision::Rewrite(moved)
+            Decision::Rewrite(moved.clone())
         );
         assert_eq!(
             decide(
@@ -265,7 +265,7 @@ mod tests {
                 },
                 false,
                 false,
-                None,
+                Some(&moved),
                 Some(&target("yt-dlp.FFmpeg", "/other/ffmpeg.exe"))
             ),
             Decision::Unchanged
