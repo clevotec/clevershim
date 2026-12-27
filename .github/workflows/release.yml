@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to rebuild and publish, such as v0.1.0"
+        description: "Existing tag to rebuild, or 'new' to release the selected commit and update WinGet manually"
         required: true
         type: string
 
@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   scan:
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -24,11 +26,29 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag == 'new' && github.sha || inputs.tag || github.ref }}
+
+      - name: Resolve release version
+        id: version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$TAG" == new ]]; then
+            TAG="v$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            existing=$(git ls-remote --tags origin "refs/tags/$TAG")
+            if [[ -n "$existing" ]]; then
+              echo "::error::Tag $TAG already exists"
+              exit 1
+            fi
+          fi
+          [[ "$TAG" =~ ^v[0-9A-Za-z._+-]+$ ]]
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
 
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: clevershim-release-scan
 
@@ -61,13 +81,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag == 'new' && github.sha || inputs.tag || github.ref }}
 
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
         with:
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: clevershim-release-${{ matrix.target }}
           key: ${{ matrix.target }}
@@ -139,10 +159,26 @@ jobs:
             Write-Host "ok: no dynamic MSVC/UCRT imports in $exe"
           }
 
+      - name: Test the installer on the native Windows runner
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.scan.outputs.tag }}
+        run: |
+          $exe = "target/${{ matrix.target }}/release/clevershim.exe"
+          $installed = "$env:LOCALAPPDATA\Clevotec\CleverShim\bin\clevershim.exe"
+          & $exe /install
+          if ($LASTEXITCODE) { throw "Silent installation failed" }
+          $version = & $installed --version
+          if ($LASTEXITCODE -or "v$($version.Split(' ')[-1])" -ne $env:RELEASE_TAG) {
+            throw "Unexpected installed version: $version"
+          }
+          & $exe /uninstall
+          if ($LASTEXITCODE -or (Test-Path $installed)) { throw "Uninstall failed" }
+
       - name: Zip and hash
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ needs.scan.outputs.tag }}
         run: |
           $tag = $env:RELEASE_TAG
           $dir = "target/${{ matrix.target }}/release"
@@ -159,7 +195,7 @@ jobs:
         with:
           subject-path: |
             dist/clevershim-${{ matrix.target }}.exe
-            dist/clevershim-${{ inputs.tag || github.ref_name }}-${{ matrix.target }}.zip
+            dist/clevershim-${{ needs.scan.outputs.tag }}-${{ matrix.target }}.zip
 
       - uses: actions/upload-artifact@v7
         with:
@@ -167,7 +203,7 @@ jobs:
           path: dist/*
 
   publish:
-    needs: build
+    needs: [scan, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -192,7 +228,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ needs.scan.outputs.tag }}
         run: |
           set -euo pipefail
           tag="$RELEASE_TAG"
@@ -204,6 +240,12 @@ jobs:
             echo "::error::Missing winget installer artifact dist/clevershim-x86_64-pc-windows-msvc.exe"
             ls -la dist
             exit 1
+          fi
+
+          if [[ "${{ inputs.tag == 'new' }}" == true ]]; then
+            gh release create "$tag" dist/* catalog/packages.yaml catalog/collisions.yaml \
+              --target "$GITHUB_SHA" --title "$tag" --generate-notes
+            exit 0
           fi
 
           publish_once() {
@@ -228,10 +270,11 @@ jobs:
           done
 
       - name: Dispatch WinGet submission
+        if: inputs.tag != 'new'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ needs.scan.outputs.tag }}
         run: |
           set -euo pipefail
           # GITHUB_TOKEN cannot start workflows via the release event; dispatch

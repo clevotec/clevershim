@@ -4,20 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn packaged_bin(name: &str) -> PathBuf {
-    let mut path = std::env::current_exe().unwrap();
-    path.pop();
-    path.pop();
-    path.push(format!("{name}.exe"));
-    path
-}
-
 fn manager_exe() -> PathBuf {
-    packaged_bin("clevershim")
+    PathBuf::from(env!("CARGO_BIN_EXE_clevershim"))
 }
 
 fn stub_exe() -> PathBuf {
-    packaged_bin("clevershim-shim")
+    PathBuf::from(env!("CARGO_BIN_EXE_clevershim-shim"))
 }
 
 fn write_sidecar(path: &Path, target: &Path, manager: &Path, command: &str, package: &str) {

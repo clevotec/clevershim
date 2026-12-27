@@ -6,11 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn shim_exe() -> PathBuf {
-    let mut path = std::env::current_exe().unwrap();
-    path.pop();
-    path.pop();
-    path.push("clevershim-shim");
-    path
+    PathBuf::from(env!("CARGO_BIN_EXE_clevershim-shim"))
 }
 
 fn write_exec(path: &Path, body: &str) {
