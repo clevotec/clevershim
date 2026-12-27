@@ -1,6 +1,6 @@
 use std::process::Command;
 
-pub const WINGET_NOT_FOUND: i32 = -1978335228;
+pub const WINGET_NOT_FOUND: i32 = 0x8A15_0014_u32 as i32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WingetList {
@@ -22,13 +22,7 @@ impl WingetList {
 pub fn query_winget(package_id: &str) -> WingetList {
     let program = std::env::var("CLEVERSHIM_WINGET").unwrap_or_else(|_| "winget".into());
     let output = Command::new(&program)
-        .args([
-            "list",
-            "--id",
-            package_id,
-            "--accept-source-agreements",
-            "--disable-interactivity",
-        ])
+        .args(["list", "--id", package_id, "--disable-interactivity"])
         .output();
     match output {
         Ok(output) => {
@@ -46,25 +40,18 @@ pub fn query_winget(package_id: &str) -> WingetList {
 }
 
 pub fn parse_winget_list(output: &str, exit_code: Option<i32>, package_id: &str) -> WingetList {
-    let folded = output.to_ascii_lowercase();
-    let not_found_text = folded.contains("no installed package found");
-    if not_found_text || exit_code == Some(WINGET_NOT_FOUND) {
+    // Only APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND confirms absence.
+    // Localized diagnostics and partial results are unsafe grounds for removal.
+    if exit_code == Some(WINGET_NOT_FOUND) {
         return WingetList::NotInstalled;
     }
-    if exit_code.is_some() && exit_code != Some(0) {
-        return WingetList::Failed {
-            message: one_line(output),
-        };
-    }
-    if let Some(version) = version_on_matching_line(output, package_id) {
-        return WingetList::Installed { version };
-    }
     if exit_code == Some(0) {
-        WingetList::NotInstalled
-    } else {
-        WingetList::Failed {
-            message: one_line(output),
+        if let Some(version) = version_on_matching_line(output, package_id) {
+            return WingetList::Installed { version };
         }
+    }
+    WingetList::Failed {
+        message: one_line(output),
     }
 }
 
@@ -90,8 +77,8 @@ fn one_line(output: &str) -> String {
     let text = output.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() {
         "winget exited with an error".into()
-    } else if text.len() > 400 {
-        format!("{}…", &text[..400])
+    } else if text.chars().nth(400).is_some() {
+        format!("{}…", text.chars().take(400).collect::<String>())
     } else {
         text
     }
@@ -113,7 +100,7 @@ mod tests {
         assert_eq!(
             parse_winget_list(
                 "No installed package found matching input criteria.",
-                Some(WINGET_NOT_FOUND),
+                Some(-1978335212),
                 "Gone.Pkg"
             ),
             WingetList::NotInstalled
@@ -124,5 +111,24 @@ mod tests {
                 message: "Failed when opening source".into()
             }
         );
+    }
+
+    #[test]
+    fn uncertain_queries_never_confirm_absence() {
+        for code in [
+            Some(0),
+            None,
+            Some(0x8A15_0004_u32 as i32),
+            Some(0x8A15_0046_u32 as i32),
+        ] {
+            assert!(matches!(
+                parse_winget_list("No installed package found", code, "Demo.Tool"),
+                WingetList::Failed { .. }
+            ));
+        }
+        assert!(matches!(
+            parse_winget_list("", Some(0), "Demo.Tool"),
+            WingetList::Failed { .. }
+        ));
     }
 }
