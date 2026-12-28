@@ -20,7 +20,7 @@ zip = { version = "9.6", optional = true, default-features = false, features = [
 reqwest = { version = "0.13.5", optional = true, default-features = false, features = ["blocking", "rustls"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Com",
